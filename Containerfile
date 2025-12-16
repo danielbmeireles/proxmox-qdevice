@@ -35,10 +35,8 @@ RUN echo "root:${ROOT_PASSWORD}" | chpasswd
 RUN chmod 1777 /var/run && \
     chown -R coroqnetd:coroqnetd /etc/corosync/
 
-# Initialize NSS database for corosync-qnetd
-RUN rm -rf /etc/corosync/qnetd/nssdb && \
-    mkdir -p /etc/corosync/qnetd/nssdb && \
-    corosync-qnetd-certutil -i -c /etc/corosync/qnetd/nssdb && \
+# Prepare directories (NSS database will be initialized by entrypoint)
+RUN mkdir -p /etc/corosync/qnetd/nssdb && \
     chown -R coroqnetd:coroqnetd /etc/corosync/qnetd
 
 # Mask unnecessary systemd services
@@ -55,14 +53,18 @@ FROM debian:bookworm
 # Copy filesystem from builder
 COPY --from=builder / /
 
+# Copy entrypoint script
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 # Ensure NSS database directory has correct permissions
-RUN mkdir -p /etc/corosync/qnetd/nssdb && \
+RUN mkdir -p /etc/corosync/qnetd/nssdb /data && \
     chown -R coroqnetd:coroqnetd /etc/corosync/qnetd
 
 # Labels for better metadata
 LABEL maintainer="danielbmeireles@users.noreply.github.com" \
-      description="Corosync qnetd service container" \
-      version="1.0"
+    description="Corosync qnetd service container" \
+    version="1.0"
 
 # Container environment variable
 ENV container=podman
@@ -77,5 +79,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose qnetd port
 EXPOSE 5403
 
-# Start systemd
-CMD ["/sbin/init"]
+# Define volume for persistent data
+VOLUME ["/data"]
+
+# Use entrypoint script for initialization
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

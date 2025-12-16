@@ -1,0 +1,17 @@
+qnetd-data/.DS_Store
+qnetd-data/qnetd/.DS_Store
+qnetd-data/qnetd/nssdb/cert9.db
+qnetd-data/qnetd/nssdb/cluster-Homelab.crt
+qnetd-data/qnetd/nssdb/key4.db
+qnetd-data/qnetd/nssdb/noise.txt
+qnetd-data/qnetd/nssdb/pkcs11.txt
+qnetd-data/qnetd/nssdb/pwdfile.txt
+qnetd-data/qnetd/nssdb/qnetd-cacert.crt
+qnetd-data/qnetd/nssdb/serial.txt
+qnetd-data/ssh/ssh_host_ecdsa_key
+qnetd-data/ssh/ssh_host_ecdsa_key.pub
+qnetd-data/ssh/ssh_host_ed25519_key
+qnetd-data/ssh/ssh_host_ed25519_key.pub
+qnetd-data/ssh/ssh_host_rsa_key
+qnetd-data/ssh/ssh_host_rsa_key.pub
+.DS_Store
