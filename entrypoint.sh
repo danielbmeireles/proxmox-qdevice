@@ -47,8 +47,28 @@ chown -R coroqnetd:coroqnetd /data/qnetd
 chmod 755 /data/qnetd
 chmod 755 /data/qnetd/nssdb
 
-echo "Container initialization complete"
-echo "Starting systemd..."
+# Ensure sshd runtime directory exists
+mkdir -p /run/sshd
 
-# Start systemd
-exec /sbin/init
+echo "Container initialization complete"
+echo "Starting corosync-qnetd and sshd..."
+
+# Start qnetd in foreground mode (supervised by this script)
+corosync-qnetd -f &
+QNETD_PID=$!
+
+# Start sshd in foreground mode (logs to stderr)
+/usr/sbin/sshd -D -e &
+SSHD_PID=$!
+
+cleanup() {
+    echo "Stopping services..."
+    kill -TERM "${QNETD_PID}" "${SSHD_PID}" 2>/dev/null || true
+    wait "${QNETD_PID}" "${SSHD_PID}" 2>/dev/null || true
+}
+
+trap cleanup INT TERM
+
+# Exit if either service dies, then clean up the other one.
+wait -n "${QNETD_PID}" "${SSHD_PID}"
+cleanup

@@ -10,8 +10,6 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && \
     apt-get dist-upgrade -qy && \
     apt-get install -qy --no-install-recommends \
-        systemd \
-        systemd-sysv \
         corosync-qnetd \
         openssh-server && \
     apt-get clean && \
@@ -39,14 +37,6 @@ RUN chmod 1777 /var/run && \
 RUN mkdir -p /etc/corosync/qnetd/nssdb && \
     chown -R coroqnetd:coroqnetd /etc/corosync/qnetd
 
-# Mask unnecessary systemd services
-RUN systemctl mask -- \
-        dev-hugepages.mount \
-        sys-fs-fuse-connections.mount
-
-# Remove machine IDs (regenerated on first boot)
-RUN rm -f /etc/machine-id /var/lib/dbus/machine-id
-
 # Final stage - creates smaller image
 FROM debian:bookworm
 
@@ -66,18 +56,12 @@ LABEL maintainer="danielbmeireles@users.noreply.github.com" \
     description="Corosync qnetd service container" \
     version="1.0"
 
-# Container environment variable
-ENV container=podman
-
-# Graceful systemd shutdown
-STOPSIGNAL SIGRTMIN+3
-
 # Health check with interval and timeout
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD corosync-qnetd-tool -s || exit 1
 
-# Expose qnetd port
-EXPOSE 5403
+# Expose qnetd and SSH ports
+EXPOSE 5403 22
 
 # Define volume for persistent data
 VOLUME ["/data"]

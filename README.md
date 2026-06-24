@@ -7,8 +7,20 @@ A containerized Corosync QDevice (qnetd) service for Proxmox cluster quorum mana
 - **Data Persistence**: All certificates, configurations, and SSH keys are preserved across container restarts
 - **Automatic Initialization**: First-run setup of NSS database and SSH keys
 - **Health Checks**: Built-in health monitoring for the qnetd service
-- **Systemd Integration**: Full systemd support for service management
+- **Apple Container Compatible**: Runs with the `container` CLI from apple/container
 - **SSH Access**: Remote administration via SSH on port 2222
+
+## Requirements
+
+- Apple silicon Mac
+- macOS 26+
+- `container` installed from [apple/container](https://github.com/apple/container)
+
+Start the runtime service once after install:
+
+```bash
+container system start
+```
 
 ## Data Persistence
 
@@ -47,7 +59,13 @@ With persistence, the container maintains its identity and configuration across 
 ./build-container.sh
 ```
 
-This builds the image with tag `debian-qnetd:v0.1`. You can customize the root password by editing the build script.
+This builds the image with tag `debian-qnetd:v0.1`.
+
+Optional overrides:
+
+```bash
+ROOT_PASSWORD='change-me' IMAGE_TAG='debian-qnetd:v0.2' ./build-container.sh
+```
 
 ### 2. Start the Container
 
@@ -57,22 +75,29 @@ This builds the image with tag `debian-qnetd:v0.1`. You can customize the root p
 
 This will:
 - Create a `qnetd-data` directory in the current path
+- Ensure `container system` is running
 - Start the container with proper volume mounts
 - Initialize the NSS database (first run only)
 - Generate SSH host keys (first run only)
+
+Optional overrides:
+
+```bash
+CONTAINER_NAME='qnetd' DATA_DIR="$(pwd)/qnetd-data" IMAGE_TAG='debian-qnetd:v0.1' ./start-container.sh
+```
 
 ### 3. Verify the Service
 
 Check if the qnetd service is running:
 
 ```bash
-podman exec qnetd corosync-qnetd-tool -s
+container exec qnetd corosync-qnetd-tool -s
 ```
 
 View container logs:
 
 ```bash
-podman logs qnetd
+container logs qnetd
 ```
 
 ## Configuration
@@ -108,19 +133,19 @@ Default password is set in [build-container.sh](build-container.sh) (default: `a
 ### Stop the Container
 
 ```bash
-podman stop qnetd
+container stop qnetd
 ```
 
 ### Start the Existing Container
 
 ```bash
-podman start qnetd
+container start qnetd
 ```
 
 ### Remove the Container
 
 ```bash
-podman rm -f qnetd
+container delete --force qnetd
 ```
 
 **Note**: The `qnetd-data` directory is preserved even after container removal. To completely reset, delete this directory.
@@ -140,35 +165,35 @@ tar -xzf qnetd-backup-YYYYMMDD.tar.gz
 ./start-container.sh
 ```
 
-## Docker Compose (Alternative)
+## Autostart on macOS Boot (launchd)
 
-If you prefer using Docker Compose or Podman Compose:
+This repository includes helper scripts to automatically start qnetd when macOS boots.
 
-```yaml
-services:
-  qnetd:
-    build: .
-    container_name: qnetd
-    ports:
-      - "5403:5403"
-      - "2222:22"
-    volumes:
-      - ./qnetd-data:/data:Z
-      - /sys/fs/cgroup:/sys/fs/cgroup:ro
-    privileged: true
-    restart: always
-    healthcheck:
-      test: ["CMD", "corosync-qnetd-tool", "-s"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5s
-```
-
-Save as `docker-compose.yml` and run:
+### Install autostart
 
 ```bash
-podman-compose up -d
+sudo ./autostart/install-autostart.sh
+```
+
+This installs a LaunchDaemon at `/Library/LaunchDaemons/com.proxmox.qnetd.plist`.
+
+### Check status
+
+```bash
+sudo launchctl print system/com.proxmox.qnetd
+```
+
+### View autostart logs
+
+```bash
+sudo tail -n 100 /var/log/proxmox-qnetd.log
+sudo tail -n 100 /var/log/proxmox-qnetd.err.log
+```
+
+### Remove autostart
+
+```bash
+sudo ./autostart/uninstall-autostart.sh
 ```
 
 ## Troubleshooting
@@ -177,7 +202,19 @@ podman-compose up -d
 
 Check logs for errors:
 ```bash
-podman logs qnetd
+container logs qnetd
+```
+
+Check runtime service status:
+
+```bash
+container system status
+```
+
+Check launchd job status (if autostart is enabled):
+
+```bash
+sudo launchctl print system/com.proxmox.qnetd
 ```
 
 ### NSS database errors
@@ -185,17 +222,17 @@ podman logs qnetd
 If you see NSS database errors, the initialization may have failed. Remove the container and data directory, then start fresh:
 
 ```bash
-podman rm -f qnetd
+container delete --force qnetd
 rm -rf qnetd-data
 ./start-container.sh
 ```
 
 ### SSH connection refused
 
-Ensure the container is fully started (systemd takes a few seconds to initialize):
+Ensure the container is fully started and check SSH logs:
 
 ```bash
-podman exec qnetd systemctl status sshd
+container logs qnetd
 ```
 
 ### Proxmox can't connect to qnetd
@@ -203,7 +240,7 @@ podman exec qnetd systemctl status sshd
 1. Check firewall rules on the container host (port 5403 must be open)
 2. Verify the qnetd service is listening:
 ```bash
-podman exec qnetd ss -tlnp | grep 5403
+container exec qnetd ss -tlnp | grep 5403
 ```
 
 ## Security Considerations
@@ -211,14 +248,13 @@ podman exec qnetd ss -tlnp | grep 5403
 1. **Change the default root password** in [build-container.sh](build-container.sh)
 2. **Restrict SSH access** using firewall rules or disable SSH if not needed
 3. **Backup the qnetd-data directory** regularly and securely
-4. **Use SELinux context** (`:Z` flag) for proper volume permissions
-5. **Keep the container image updated** by rebuilding regularly
+4. **Keep the container image updated** by rebuilding regularly
 
 ## Technical Details
 
 - **Base Image**: Debian Bookworm
 - **Services**: corosync-qnetd, openssh-server
-- **Init System**: systemd
+- **Startup Model**: entrypoint supervises qnetd and sshd directly
 - **Ports**: 5403 (qnetd), 22 (SSH)
 - **Volume**: `/data` (mapped to `./qnetd-data`)
 
